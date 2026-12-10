@@ -1,0 +1,19 @@
+YUZU  /  DESKPET
+
+Extract the ZIP and open Yuzu.exe. Yuzu appears near the bottom-right of
+your screen on the first launch. Her portrait icon in the Windows
+notification area gives you another way to reach her.
+
+Click Yuzu to pet her or stroke the top of her head with your cursor.
+Drag her to a comfortable spot on your desktop.
+Double-click her to open her journal. Right-click for desktop controls
+including size, roaming, cursor following, sleep and quit.
+
+In her journal, share a snack, pour some tea or read together. Try a
+conversation, start a focus session, catch falling stars in Starcatch, or
+learn constellations in the atlas. Starcatch supports a mouse or keyboard.
+Your bond, focus sessions and scores are saved on this computer under
+%LOCALAPPDATA%\DeskPet.
+
+Windows 10 or 11 with .NET Framework 4.8.
+Source and build instructions: https://github.com/JustPixelll/DeskPet
