@@ -17,11 +17,6 @@ jobs:
       - name: Build, test and package the portable app
         shell: powershell
         run: .\build.ps1 -Test -Package -Smoke
-      - name: Exercise the exact executable in the public download
-        shell: powershell
-        run: |
-          Expand-Archive downloads/Yuzu-DeskPet-Windows.zip artifacts/published -Force
-          .\tests\windows-smoke.ps1 -ExePath artifacts/published/Yuzu.exe
       - name: Stage files for the downloadable artifact
         shell: powershell
         run: Expand-Archive artifacts/Yuzu-DeskPet-Windows.zip artifacts/portable -Force
@@ -31,3 +26,8 @@ jobs:
           name: Yuzu-DeskPet-Windows
           path: artifacts/portable/
           if-no-files-found: error
+      - name: Exercise the exact executable in the public download
+        shell: powershell
+        run: |
+          Expand-Archive downloads/Yuzu-DeskPet-Windows.zip artifacts/published -Force
+          .\tests\windows-smoke.ps1 -ExePath artifacts/published/Yuzu.exe
