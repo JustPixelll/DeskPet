@@ -14,6 +14,8 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Build, test and package the portable app
         shell: powershell
         run: .\build.ps1 -Test -Package -Smoke
@@ -26,7 +28,25 @@ jobs:
           name: Yuzu-DeskPet-Windows
           path: artifacts/portable/
           if-no-files-found: error
+      - name: Check whether this change publishes a new download
+        id: download
+        shell: powershell
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          $changed = $true
+          if ($env:BASE_SHA -match '^[0-9a-f]{40}$' -and $env:BASE_SHA -notmatch '^0+$') {
+            git cat-file -e "$($env:BASE_SHA)^{commit}" 2>$null
+            if ($LASTEXITCODE -eq 0) {
+              git diff --quiet $env:BASE_SHA HEAD -- downloads/Yuzu-DeskPet-Windows.zip
+              if ($LASTEXITCODE -gt 1) { throw 'Could not compare portable downloads.' }
+              $changed = $LASTEXITCODE -eq 1
+            }
+          }
+          "changed=$($changed.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+          exit 0
       - name: Exercise the exact executable in the public download
+        if: steps.download.outputs.changed == 'true'
         shell: powershell
         run: |
           Expand-Archive downloads/Yuzu-DeskPet-Windows.zip artifacts/published -Force

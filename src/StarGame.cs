@@ -162,7 +162,7 @@ namespace DeskPet
         }
 
         private readonly Companion companion;
-        private readonly Image player, welcome, victory;
+        private readonly Func<string, Image> art;
         private readonly StarRound round = new StarRound(new Random());
         private readonly List<Spark> sparks = new List<Spark>();
         private readonly Timer timer = new Timer();
@@ -181,7 +181,7 @@ namespace DeskPet
         private static readonly RectangleF Primary = new RectangleF(170, 333, 280, 45);
         private static readonly RectangleF PauseButton = new RectangleF(523, 17, 74, 36);
         private ScreenMode mode = ScreenMode.Welcome;
-        private bool left, right, usingMouse, commandHeld;
+        private bool left, right, usingMouse, commandHeld, basketFacesLeft;
         private float mouseX = StarRound.Width / 2, keyTarget = StarRound.Width / 2;
         private PointF pointer = new PointF(-100, -100);
         private double lastUpdate, sceneryClock, catchGlow;
@@ -191,13 +191,10 @@ namespace DeskPet
         internal StarGame(Companion model, Func<string, Image> art)
         {
             companion = model;
-            player = art("play");
-            welcome = art("wave");
-            victory = art("cheer");
-            Text = "Starcatch  •  Yuzu";
+            this.art = art;
+            RefreshResident();
             AccessibleDescription = "Enter to start a 40-second round. Move with the mouse or arrow keys.";
-            Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
-            AccessibleName = "Starcatch with Yuzu";
+            companion.Changed += RefreshResident;
             StartPosition = FormStartPosition.CenterScreen;
             Size = new Size(690, 565);
             MinimumSize = new Size(450, 435);
@@ -211,6 +208,13 @@ namespace DeskPet
             timer.Interval = 16;
             timer.Tick += Animate;
             round.Catch += OnCatch;
+        }
+
+        private void RefreshResident()
+        {
+            Text = "Starcatch  •  " + (mode == ScreenMode.Welcome ? "" : mode.ToString() + "  •  ") + companion.Name;
+            AccessibleName = "Starcatch with " + companion.Name;
+            Invalidate();
         }
 
         protected override void OnShown(EventArgs e)
@@ -275,8 +279,7 @@ namespace DeskPet
         private void ChangeMode(ScreenMode next)
         {
             mode = next;
-            string state = next == ScreenMode.Playing ? "Playing" : next == ScreenMode.Paused ? "Paused" : "Results";
-            Text = "Starcatch  •  " + state + "  •  Yuzu";
+            RefreshResident();
             AccessibleDescription = next == ScreenMode.Playing ? "Move with the mouse or arrow keys. Press Space to pause."
                 : next == ScreenMode.Paused ? "Paused. Enter resumes and Escape closes."
                 : "Final score " + round.Score + ". Enter plays again and Escape closes.";
@@ -494,10 +497,38 @@ namespace DeskPet
 
         private void DrawField(Graphics g)
         {
-            using (var b = new SolidBrush(Color.FromArgb(85, 10, 24, 38))) g.FillEllipse(b, round.PlayerX - 56, 442, 88, 9);
-            float bob = (float)(Math.Sin(sceneryClock * 3.25) * 1.3);
-            // The generated play pose holds a real basket; its rim is centered at (65%, 55%) in the sprite.
-            DrawSprite(g, player, new RectangleF(round.PlayerX - 81, 329 + bob, 124, 124));
+            bool hare = companion.PetId == "hare";
+            float size = hare ? 119f : 145f;
+            float basketX = hare ? .50f : .73f;
+            float basketY = hare ? .75f : .62f;
+            // Keep the rim on the same catch line for both residents. The smaller hare stands on a field case.
+            if (round.PlayerX < 93) basketFacesLeft = true;
+            if (round.PlayerX > StarRound.Width - 93) basketFacesLeft = false;
+            float bob = (float)(Math.Sin(sceneryClock * 3.25) * 1.15);
+            float top = StarRound.CatchY - size * basketY + bob;
+            if (hare)
+            {
+                float caseTop = StarRound.CatchY + size * (.967f - basketY);
+                Rounded(g, new RectangleF(round.PlayerX-33, caseTop, 66, 451-caseTop), 4,
+                    Color.FromArgb(100, 64, 57), Color.FromArgb(55, 42, 48));
+                using (var trim = new Pen(Color.FromArgb(210, 162, 101), 2))
+                {
+                    g.DrawLine(trim, round.PlayerX-32, caseTop+6, round.PlayerX+32, caseTop+6);
+                    g.DrawLine(trim, round.PlayerX-22, caseTop+1, round.PlayerX-22, 450);
+                    g.DrawLine(trim, round.PlayerX+22, caseTop+1, round.PlayerX+22, 450);
+                }
+            }
+            float anchor = basketFacesLeft ? 1f-basketX : basketX;
+            float leftEdge = round.PlayerX - size * anchor;
+            var sprite = g.Save();
+            if (basketFacesLeft)
+            {
+                g.TranslateTransform(leftEdge + size, top);
+                g.ScaleTransform(-1, 1);
+            }
+            else g.TranslateTransform(leftEdge, top);
+            DrawSprite(g, art("play"), new RectangleF(0, 0, size, size));
+            g.Restore(sprite);
             if (catchGlow > 0)
                 using (var flash = new Pen(Color.FromArgb((int)(210 * catchGlow / .3), Gold), 2))
                     g.DrawArc(flash, round.PlayerX - 17, StarRound.CatchY - 2 + bob, 34, 7, 0, 180);
@@ -572,12 +603,12 @@ namespace DeskPet
         private void DrawCard(Graphics g)
         {
             Rounded(g, new RectangleF(87, 47, 446, 381), 24, Color.FromArgb(244, 27, 42, 64), Color.FromArgb(101, 134, 151));
-            Center(g, mode == ScreenMode.Results ? "ROUND COMPLETE" : "YUZU'S ROOFTOP", caption, Mint, 310, 66);
+            Center(g, mode == ScreenMode.Results ? "ROUND COMPLETE" : "OBSERVATORY ROOFTOP", caption, Mint, 310, 66);
             string title = mode == ScreenMode.Welcome ? "Starcatch" : mode == ScreenMode.Paused ? "Taking a breather" : record ? "New best!" : "Starcatch";
             Center(g, title, heading, Paper, 310, 83);
             if (mode == ScreenMode.Welcome)
             {
-                DrawSprite(g, welcome, new RectangleF(113, 143, 145, 172));
+                DrawSprite(g, art("wave"), new RectangleF(113, 143, 145, 172));
                 TextAt(g, "Catch the falling stars.", strong, Paper, 258, 151);
                 DrawDrop(g, StarKind.Star, 273, 202, 0);
                 TextAt(g, "Star   +10", normal, Paper, 296, 190);
@@ -589,7 +620,7 @@ namespace DeskPet
             }
             else
             {
-                DrawSprite(g, mode == ScreenMode.Results ? victory : welcome, new RectangleF(120, 139, 158, 175));
+                DrawSprite(g, art(mode == ScreenMode.Results ? "cheer" : "wave"), new RectangleF(120, 139, 158, 175));
                 TextAt(g, mode == ScreenMode.Paused ? "TIME LEFT" : "FINAL SCORE", caption, Mint, 290, 162);
                 string stat = mode == ScreenMode.Paused ? ((int)Math.Ceiling(StarRound.Duration - round.Elapsed)).ToString() + " seconds" : round.Score.ToString();
                 TextAt(g, stat, number, Paper, 287, 180);
@@ -607,6 +638,7 @@ namespace DeskPet
         {
             if (disposing)
             {
+                companion.Changed -= RefreshResident;
                 timer.Stop();
                 timer.Dispose();
                 heading.Dispose(); number.Dispose(); strong.Dispose(); normal.Dispose(); small.Dispose(); caption.Dispose();

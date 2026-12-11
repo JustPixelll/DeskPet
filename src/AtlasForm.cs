@@ -111,7 +111,8 @@ namespace DeskPet
         internal AtlasForm(Companion model)
         {
             this.model = model;
-            Text = "Star atlas · Yuzu";
+            UpdateWindowTitle();
+            model.Changed += UpdateWindowTitle;
             AccessibleName = "Star atlas";
             Font = bodyFont;
             BackColor = Color.FromArgb(249, 246, 235);
@@ -186,6 +187,11 @@ namespace DeskPet
             button.BackColor = dark ? Ink : Color.FromArgb(249, 246, 235);
             button.ForeColor = dark ? Color.White : Ink;
             button.Cursor = Cursors.Hand;
+        }
+
+        private void UpdateWindowTitle()
+        {
+            Text = "Star atlas · " + model.Name;
         }
 
         private void SelectChart()
@@ -276,7 +282,7 @@ namespace DeskPet
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing) { timer.Dispose(); }
+            if (disposing) { model.Changed -= UpdateWindowTitle; timer.Dispose(); }
             base.Dispose(disposing);
             if (disposing) { headingFont.Dispose(); bodyFont.Dispose(); }
         }

@@ -20,7 +20,7 @@ namespace DeskPet
             {
                 if (!first)
                 {
-                    MessageBox.Show("Yuzu is already here. Double-click her icon in the notification area to call her over.",
+                    MessageBox.Show("DeskPet is already open. Double-click its notification-area icon to call your companion over.",
                         "DeskPet", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     return;
                 }
@@ -40,18 +40,20 @@ namespace DeskPet
         }
     }
 
-    internal sealed class PetWindow : Form
+    internal sealed partial class PetWindow : Form
     {
         internal static readonly string[] Poses =
             { "idle", "blink", "wave", "walk", "walk2", "sleep", "snack", "tea", "read", "play", "carry", "cheer" };
         private static readonly int[] PetSizes = { 144, 200, 264 };
-        private readonly Dictionary<string, Bitmap> art = new Dictionary<string, Bitmap>();
+        private readonly Dictionary<string, Dictionary<string, Bitmap>> residents = new Dictionary<string, Dictionary<string, Bitmap>>();
+        private readonly Dictionary<string, Icon> icons = new Dictionary<string, Icon>();
+        private Dictionary<string, Bitmap> art;
+        private string currentResident;
         private readonly Companion companion;
         private readonly Random random = new Random();
         private readonly Stopwatch clock = Stopwatch.StartNew();
         private readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
         private readonly NotifyIcon tray = new NotifyIcon();
-        private readonly Icon trayIcon;
         private readonly ContextMenuStrip trayMenu = new ContextMenuStrip();
         private readonly float scale;
         private LayerSurface surface;
@@ -86,8 +88,16 @@ namespace DeskPet
             TopMost = true;
             Cursor = Cursors.Hand;
             using (Graphics display = Graphics.FromHwnd(IntPtr.Zero)) scale = display.DpiX / 96f;
-            foreach (string pose in Poses) art.Add(pose, LoadArt(pose));
             companion = new Companion();
+            foreach (string id in new[] { "fox", "hare" })
+            {
+                var poses = new Dictionary<string, Bitmap>();
+                foreach (string pose in Poses) poses.Add(pose, LoadArt(id + "." + pose));
+                residents.Add(id, poses);
+                icons.Add(id, ResidentIcon(poses["idle"]));
+            }
+            currentResident = companion.PetId;
+            art = residents[currentResident];
             sizeIndex = Math.Max(0, Math.Min(PetSizes.Length - 1, companion.SizeIndex));
             side = ScaledSide();
             Size = new Size(side, side);
@@ -97,14 +107,31 @@ namespace DeskPet
             companion.Changed += OnModelChanged;
             timer.Interval = 40;
             timer.Tick += Tick;
-            trayIcon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
-            tray.Icon = trayIcon;
-            tray.Text = "DeskPet  •  Right-click for controls";
+            tray.Icon = icons[currentResident];
+            tray.Text = "DeskPet  •  " + companion.Name;
             trayMenu.Items.Add("Open journal…", null, delegate { ShowJournal(); });
             trayMenu.Items.Add("Play Starcatch…", null, delegate { LaunchGame(); });
+            bool tagAtOpening = false;
+            var firefly = trayMenu.Items.Add("Play firefly tag", null, delegate
+            {
+                if (tagAtOpening || TagActive) StopTag(); else StartTag();
+            });
+            var residentsMenu = new ToolStripMenuItem("Visiting pet");
+            var fox = new ToolStripMenuItem("Yuzu · Fox", null, delegate { companion.SwitchPet("fox"); });
+            var hare = new ToolStripMenuItem("Pip · Hare", null, delegate { companion.SwitchPet("hare"); });
+            residentsMenu.DropDownItems.Add(fox);
+            residentsMenu.DropDownItems.Add(hare);
+            trayMenu.Items.Add(residentsMenu);
             trayMenu.Items.Add("Come here", null, delegate { RecallPet(); });
             ToolStripItem visibility = trayMenu.Items.Add("Hide companion", null, delegate { ToggleVisibility(); });
-            trayMenu.Opening += delegate { visibility.Text = Visible ? "Hide companion" : "Show companion"; };
+            trayMenu.Opening += delegate
+            {
+                tagAtOpening = TagActive;
+                firefly.Text = tagAtOpening ? "End firefly tag" : "Play firefly tag";
+                visibility.Text = Visible ? "Hide companion" : "Show companion";
+                fox.Checked = currentResident == "fox";
+                hare.Checked = currentResident == "hare";
+            };
             trayMenu.Items.Add(new ToolStripSeparator());
             trayMenu.Items.Add("Quit DeskPet", null, delegate { Close(); });
             tray.ContextMenuStrip = trayMenu;
@@ -112,6 +139,27 @@ namespace DeskPet
             {
                 if (e.Button == MouseButtons.Left) RecallPet();
             };
+        }
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern bool DestroyIcon(IntPtr handle);
+
+        private static Icon ResidentIcon(Image sprite)
+        {
+            using (var picture = new Bitmap(32, 32, PixelFormat.Format32bppArgb))
+            {
+                using (var g = Graphics.FromImage(picture))
+                {
+                    g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                    g.DrawImage(sprite, new Rectangle(0, 0, 32, 32));
+                }
+                IntPtr handle = picture.GetHicon();
+                try
+                {
+                    using (var borrowed = Icon.FromHandle(handle)) return (Icon)borrowed.Clone();
+                }
+                finally { DestroyIcon(handle); }
+            }
         }
 
         private static Bitmap LoadArt(string pose)
@@ -163,7 +211,7 @@ namespace DeskPet
             if (!companion.Welcomed)
             {
                 companion.Welcomed = true;
-                Speak("Hi, I’m " + companion.Name + "! Click for a head pat. Double-click to open my journal.", 9500);
+                Speak("I’m " + companion.Name + "! Double-click for our journal and the other observatory resident.", 9500);
                 companion.Save();
             }
             lastTick = clock.ElapsedMilliseconds;
@@ -224,6 +272,7 @@ namespace DeskPet
         private void OnReaction(string pose, string message)
         {
             if (!started) return;
+            StopTag();
             PlanRest();
             long duration = Math.Max(3000, Math.Min(8500, 1700 + (message ?? "").Length * 64));
             SetPose(pose, duration);
@@ -254,6 +303,24 @@ namespace DeskPet
         private void OnModelChanged()
         {
             if (!started) return;
+            if (currentResident != companion.PetId)
+            {
+                StopTag();
+                currentResident = companion.PetId;
+                art = residents[currentResident];
+                tray.Icon = icons[currentResident];
+                tray.Text = "DeskPet  •  " + companion.Name;
+                if (journal != null && !journal.IsDisposed) journal.Icon = icons[currentResident];
+                if (game != null && !game.IsDisposed) game.Icon = icons[currentResident];
+                held = dragged = doublePress = false;
+                if (Capture) Capture = false;
+                cursorWasNear = acknowledgedCursor = false;
+                firstTapDue = reactionUntil = strokeStart = nextStroke = 0;
+                reactionPose = null;
+                drawnImage = null;
+                QuietBubble();
+                PlanRest();
+            }
             int newIndex = Math.Max(0, Math.Min(PetSizes.Length - 1, companion.SizeIndex));
             if (newIndex != sizeIndex) ResizePet(newIndex);
             if (walking && ((!followCursor && !companion.Roaming) || companion.Sleeping || companion.FocusActive))
@@ -271,8 +338,9 @@ namespace DeskPet
                 nextModelTick = now + 500;
                 companion.Tick();
             }
-            if (!Visible || menuOpen) return;
             if (bubbleUntil != 0 && now >= bubbleUntil) QuietBubble();
+            if (TickTag(now, delta)) return;
+            if (!Visible || menuOpen) return;
             if (!held && firstTapDue != 0 && now >= firstTapDue)
             {
                 firstTapDue = 0;
@@ -336,8 +404,8 @@ namespace DeskPet
 
         private bool NoticeHeadPat(Point cursor, long now)
         {
-            // Require three deliberate reversals across her hair. Passing the cursor over her once is incidental.
-            var head = new Rectangle(origin.X + side / 4, origin.Y + side / 8, side / 2, side * 3 / 8);
+            // Three reversals across the head distinguish a stroke from a passing pointer.
+            var head = new Rectangle(origin.X + side / 4, origin.Y + side / 7, side / 2, side * 9 / 20);
             if (now < nextStroke || !head.Contains(cursor))
             {
                 strokeStart = 0;
@@ -392,7 +460,7 @@ namespace DeskPet
 
         private void Follow(Point cursor, long now, long delta)
         {
-            // Keep a gap beside the cursor so that Yuzu does not block the user's next click.
+            // Leave enough space beside the pointer for clicks in the underlying app.
             Rectangle area = Screen.FromPoint(cursor).WorkingArea;
             int gap = Math.Max(18, side / 6);
             bool onRight = origin.X + side / 2 >= cursor.X;
@@ -451,7 +519,7 @@ namespace DeskPet
                 long age = now - walkStarted;
                 pose = (age / 210) % 2 == 0 ? "walk" : "walk2";
                 flip = heading < 0;
-                lift = Wave(age, 210, side * .023);
+                lift = currentResident == "hare" ? Wave(age, 420, side * .067) : Wave(age, 210, side * .023);
             }
             if (held && !dragged) squash += (int)Math.Round(side * .022);
             int pad = Math.Max(3, (int)Math.Round(side * .054));
@@ -479,6 +547,7 @@ namespace DeskPet
 
         private void BeginPress(bool systemDouble)
         {
+            StopTag();
             Point cursor = Cursor.Position;
             Size slop = SystemInformation.DoubleClickSize;
             doublePress = systemDouble || (firstTapDue != 0 && clock.ElapsedMilliseconds <= firstTapDue &&
@@ -547,6 +616,7 @@ namespace DeskPet
 
         private void ResizePet(int preset)
         {
+            StopTag();
             Rectangle area = AreaAt(origin);
             int oldSize = side;
             sizeIndex = preset;
@@ -563,6 +633,7 @@ namespace DeskPet
 
         private void RecallPet()
         {
+            StopTag();
             Point p = Cursor.Position;
             origin = Constrain(new Point(p.X - side / 2, p.Y - side - (int)(12 * scale)),
                 Screen.FromPoint(p).WorkingArea, new Size(side, side));
@@ -577,6 +648,7 @@ namespace DeskPet
 
         private void ToggleVisibility()
         {
+            StopTag();
             if (!Visible) { RecallPet(); return; }
             firstTapDue = reactionUntil = 0;
             followCursor = false;
@@ -605,11 +677,12 @@ namespace DeskPet
 
         private void ShowJournal()
         {
+            StopTag();
             QuietBubble();
             PlanRest();
             if (journal == null || journal.IsDisposed)
             {
-                journal = new JournalForm(companion, GetArt, LaunchGame);
+                journal = new JournalForm(companion, GetArt, LaunchGame) { Icon = icons[currentResident] };
                 PlaceWindow(journal);
             }
             ActivateWindow(journal);
@@ -617,11 +690,12 @@ namespace DeskPet
 
         private void LaunchGame()
         {
+            StopTag();
             QuietBubble();
             PlanRest();
             if (game == null || game.IsDisposed)
             {
-                game = new StarGame(companion, GetArt);
+                game = new StarGame(companion, GetArt) { Icon = icons[currentResident] };
                 PlaceWindow(game);
             }
             ActivateWindow(game);
@@ -630,16 +704,23 @@ namespace DeskPet
         private void ShowPetMenu()
         {
             if (menuOpen || !started) return;
+            bool tagAtOpening = TagActive;
+            StopTag();
             menuOpen = true;
             firstTapDue = 0;
             QuietBubble();
             IntPtr menu = Win32.CreatePopupMenu();
             IntPtr sizes = Win32.CreatePopupMenu();
+            IntPtr species = Win32.CreatePopupMenu();
             uint command = 0;
             try
             {
                 Win32.AddItem(menu, 1, "Open journal…", false);
                 Win32.AddItem(menu, 2, "Play Starcatch…", false);
+                Win32.AddItem(menu, 15, tagAtOpening ? "End firefly tag" : "Play firefly tag", false);
+                Win32.AddItem(species, 13, "Yuzu · Fox", currentResident == "fox");
+                Win32.AddItem(species, 14, "Pip · Hare", currentResident == "hare");
+                Win32.AppendMenuW(menu, Win32.MF_POPUP, species, "Visiting pet");
                 Win32.AppendMenuW(menu, Win32.MF_SEPARATOR, IntPtr.Zero, null);
                 Win32.AddItem(menu, 3, "Share a snack", false);
                 Win32.AddItem(menu, 4, "Have tea together", false);
@@ -677,6 +758,9 @@ namespace DeskPet
                     companion.SizeIndex = (int)command - 10;
                     SavePosition();
                     break;
+                case 13: companion.SwitchPet("fox"); break;
+                case 14: companion.SwitchPet("hare"); break;
+                case 15: if (!tagAtOpening) StartTag(); break;
                 case 20: Close(); return;
             }
             Render();
@@ -700,6 +784,7 @@ namespace DeskPet
             base.WndProc(ref m);
             if ((m.Msg == 0x007e || m.Msg == 0x001a) && started)
             {
+                StopTag();
                 origin = Constrain(origin, AreaAt(origin), new Size(side, side));
                 PlanRest();
                 Render();
@@ -709,13 +794,14 @@ namespace DeskPet
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
             base.OnFormClosing(e);
-            if (!e.Cancel && started) SavePosition();
+            if (!e.Cancel && started) { StopTag(); SavePosition(); }
         }
 
         protected override void Dispose(bool disposing)
         {
             if (disposing && !disposed)
             {
+                StopTag();
                 disposed = true;
                 started = false;
                 timer.Dispose();
@@ -730,10 +816,11 @@ namespace DeskPet
                 tray.Visible = false;
                 tray.Dispose();
                 trayMenu.Dispose();
-                if (trayIcon != null) trayIcon.Dispose();
+                foreach (Icon icon in icons.Values) icon.Dispose();
                 if (surface != null) surface.Dispose();
-                foreach (Bitmap bitmap in art.Values) bitmap.Dispose();
-                art.Clear();
+                foreach (var poses in residents.Values)
+                    foreach (Bitmap bitmap in poses.Values) bitmap.Dispose();
+                residents.Clear();
             }
             base.Dispose(disposing);
         }

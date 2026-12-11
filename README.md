@@ -1,46 +1,59 @@
-# DeskPet · Yuzu
+# DeskPet · The Night Observatory
 
-Yuzu is a little anime stargazer who lives above your Windows apps. Stroke her hair with the cursor, pick her up by her beret, or let her settle in with a book while you work.
+Yuzu and Pip keep the night shift at a small woodland observatory that also takes the post. Yuzu is a fox with a citrus clasp and a nose for lost things. Pip is a moon hare who can tell which postbox is open by the sound of the wind. Choose either animal to live on your Windows desktop.
 
-![Yuzu waves, shares tea, reads, catches stars, and celebrates](docs/yuzu.png)
+![Yuzu and Pip outside the observatory’s warmly lit post window](docs/observatory.jpg)
 
-**[Download Yuzu for Windows](https://github.com/JustPixelll/DeskPet/raw/refs/heads/main/downloads/Yuzu-DeskPet-Windows.zip)**. Extract the ZIP and open **Yuzu.exe**. The first time she appears near the lower-right corner of the monitor with your pointer. The portable app runs offline on Windows 10 and 11 with .NET Framework 4.8.
+**[Download the portable Windows app](https://github.com/JustPixelll/DeskPet/raw/refs/heads/main/downloads/Yuzu-DeskPet-Windows.zip)**. Quit an older running copy, extract the ZIP, and open **Yuzu.exe**. DeskPet runs offline on Windows 10 and 11 with .NET Framework 4.8. Your existing journal carries over.
 
-## At your desk
+## First night
 
-| Gesture | What happens |
+Double-click the animal to open the journal. **Yuzu · Fox** and **Pip · Hare** let you switch residents at any time. Each keeps their own friendship, mood, sleep, and story progress. Both know the name and note you share with them.
+
+Someone has left **a postcard addressed to the moon** on the windowsill. Open **Night rounds**, visit the **Post window**, and investigate with one animal. Return with the other to discover what the first visitor missed. Your choices determine where a reply should go and how to signal the departure. Once both have helped, **Save moon postcard…** produces a printable 6 × 4 inch PNG at 300 dpi.
+
+The lantern in the alder and the reeds by the pond each have a different story for each animal. Field notes keep all six discoveries. Pip’s listening clues can be played aloud or read on screen.
+
+## On the desktop
+
+| Gesture | Result |
 | --- | --- |
-| Click Yuzu | Give her a head pat or wake her from a nap. |
-| Brush the cursor back and forth over her head | She recognises the gesture and reacts. |
-| Drag and release | Pick her up and put her down. She remembers the new spot. |
-| Double-click | Open her journal. |
-| Right-click Yuzu | Choose activities, change her size, let her roam, or ask her to follow the cursor. |
-| Double-click her notification-area icon | Call her back to the current monitor. Right-click the icon to hide her or quit. |
+| Click, or brush the cursor back and forth across the head | Give the animal a pat. |
+| Drag and release | Pick them up and put them down. The new spot is remembered. |
+| Double-click | Open the journal. |
+| Right-click → Play firefly tag | Lead the light with your pointer, then pause for a nose tap. Three taps win. Pip hops and Yuzu dashes. A click or Esc ends the game. |
+| Right-click → Visiting pet | Switch residents directly on the desktop. |
+| Right-click | Adjust size, roaming, cursor following, or sleep. |
+| Double-click the notification-area icon | Call the animal to your current monitor. Right-click the icon to hide them or quit. |
 
-## In her journal
+## Other ways to spend time together
 
-**Together.** Share a snack, make tea, read a chapter, or let her nap. Each activity has its own illustration. Your friendship grows as you spend time together and unlocks keepsake notes.
+- **Care and conversation.** Make tea, share a snack, read, and unlock friendship keepsakes. Try *“Call me Niki”*, *“Tell me a story”*, *“Go on”* or *“What happened to the moon postcard?”*. Each animal has a locally written English phrasebook. You can save one note using *“Remember …”* and erase it with *“Forget my note”*.
+- **Focus.** Pick 1–120 minutes. Your companion settles down with a book. The timer survives a restart and switching residents.
+- **Starcatch.** Catch falling stars with the active animal’s basket in a 40-second rooftop round. Steer with the mouse, arrow keys, or A/D. Rain breaks a streak, and switching away pauses the game.
+- **Star atlas.** Watch a constellation light up, then retrace it by clicking stars or pressing their number keys. Press **R** to see it again. There are six charts to collect.
 
-**Talk.** Yuzu uses a local English phrasebook. Try *“Call me Niki”*, *“Remember that Friday is manga night”*, *“What do you remember?”*, or *“Tell me a story”* followed by *“Go on”*. She can remember a name and one note between visits. *“Forget my name”* and *“Forget my note”* clear them.
+![Pip on a rooftop with the star basket](docs/starcatch.png)
 
-**Focus.** Pick a duration from 1 to 120 minutes. Yuzu sits and reads while you work, then lets you know when time is up. Closing and reopening the app preserves the session deadline.
+<details>
+<summary>A sample keepsake from the post window</summary>
 
-**Starcatch.** Move her basket with the mouse, arrow keys, or A/D in a 40-second rooftop round. Catch four stars in a row to double the points, then eight to triple them. Golden sunstars are worth more. Rain clouds break your streak. Switch away and the round pauses.
+![A completed moon postcard showing one return address and delivery signal](docs/moon-postcard.jpg)
 
-**Star atlas.** Watch a constellation light up, then retrace it by clicking stars or pressing their number keys. Press **R** to see it again. Each of the six charts earns a stamp the first time you finish it.
+</details>
 
-![Yuzu catching a star above the rooftops in Starcatch](docs/starcatch.png)
+## The look of the place
 
-## Local saves
+The alder lantern and small lights leading along the path grew out of looking at Hiroshige’s *New Year’s Eve Foxfires at the Changing Tree, Ōji*. The blue pond and thin band of reflected light take their cue from Whistler’s *Nocturne: Blue and Silver — Chelsea*. The game uses original scenery and twenty-four illustrated animal poses. [Hiroshige, The Met](https://www.metmuseum.org/art/collection/search/55553) · [Whistler, Tate](https://www.tate.org.uk/art/artworks/whistler-nocturne-blue-and-silver-chelsea-t01571)
 
-Yuzu keeps her journal in `%LOCALAPPDATA%\DeskPet`. It includes friendship, named memories, story progress, atlas stamps, the best Starcatch score, focus records, and desktop preferences. To move it to another PC, close Yuzu and copy that folder. All twelve character poses are embedded in the executable.
+## Saves and builds
 
-## Build and test
+The journal lives in `%LOCALAPPDATA%\DeskPet`. Close the app before copying that folder to another PC. Older Yuzu friendship and story data stay with the fox. Score, chart, and focus records stay in the shared journal.
 
-From a Windows PowerShell prompt in the repository folder, run:
+To build and test from Windows PowerShell, run:
 
 ```powershell
 .\build.ps1 -Test -Package
 ```
 
-The build produces `artifacts\Yuzu.exe` and `artifacts\Yuzu-DeskPet-Windows.zip`. Add `-Smoke` to launch a separate copy of the app, exercise the Windows interface, and shut it down using a temporary profile. Close an already-running instance before the smoke test. The GitHub Actions workflow runs the build, behavior tests, artwork checks, and desktop smoke test on Windows.
+The executable and ZIP appear under `artifacts\`. Close any running DeskPet and add `-Smoke` for the live Windows interface test with an isolated profile. GitHub Actions also exercises the exact public executable when the ZIP is updated.

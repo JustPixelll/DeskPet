@@ -26,10 +26,18 @@ $sources = @(Get-ChildItem (Join-Path $root 'src\*.cs') -File | Sort-Object Name
 $common = @('/nologo', '/langversion:5', '/codepage:65001', '/optimize+', '/warn:4', '/platform:anycpu',
             '/reference:System.dll', '/reference:System.Core.dll', '/reference:System.Drawing.dll',
             '/reference:System.Windows.Forms.dll')
-$resources = foreach ($pose in $poses) {
-    $file = Join-Path $assets "$pose.png"
-    if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "Missing pose: $file" }
-    "/resource:$file,$pose.png"
+$assetFiles = [ordered]@{}
+foreach ($resident in 'fox', 'hare') {
+    $directory = Join-Path $assets $resident
+    foreach ($pose in $poses) {
+        $assetFiles.Add("$resident.$pose.png", (Join-Path $directory "$pose.png"))
+    }
+}
+$assetFiles.Add('observatory.jpg', (Join-Path $assets 'observatory.jpg'))
+$resources = foreach ($name in $assetFiles.Keys) {
+    $file = $assetFiles[$name]
+    if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "Missing artwork: $file" }
+    "/resource:$file,$name"
 }
 & $compiler @common '/target:winexe' "/win32icon:$(Join-Path $assets 'Yuzu.ico')" "/out:$executable" @resources @sources
 if ($LASTEXITCODE -ne 0) { throw 'Yuzu did not compile.' }
@@ -47,13 +55,13 @@ if ($Test) {
 
     $assembly = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes($executable))
     $names = @($assembly.GetManifestResourceNames() | Sort-Object)
-    $expected = @($poses | ForEach-Object { "$_.png" } | Sort-Object)
+    $expected = @($assetFiles.Keys | Sort-Object)
     if (Compare-Object $expected $names) { throw 'Unexpected embedded artwork.' }
     $sha = [Security.Cryptography.SHA256]::Create()
     try {
         foreach ($name in $expected) {
             $embedded = $assembly.GetManifestResourceStream($name)
-            $original = [IO.File]::OpenRead((Join-Path $assets $name))
+            $original = [IO.File]::OpenRead($assetFiles[$name])
             try {
                 if ([Convert]::ToBase64String($sha.ComputeHash($embedded)) -ne [Convert]::ToBase64String($sha.ComputeHash($original))) {
                     throw "Damaged artwork: $name"
@@ -61,7 +69,7 @@ if ($Test) {
             } finally { $embedded.Dispose(); $original.Dispose() }
         }
     } finally { $sha.Dispose() }
-    Write-Output 'All twelve embedded sprites matched the source artwork.'
+    Write-Output 'All 24 animal sprites and the observatory panorama matched the source artwork.'
 }
 
 if ($Smoke) {

@@ -20,7 +20,11 @@ namespace DeskPet
         private Portrait portrait;
         private RichTextBox transcript;
         private TextBox message;
-        private Label reply, focusRecord;
+        private Label reply, focusRecord, heading;
+        private Button foxButton, hareButton;
+        private readonly Dictionary<string,string> conversations = new Dictionary<string,string>();
+        private readonly Dictionary<string,string> drafts = new Dictionary<string,string>();
+        private string currentResident;
         private ActionTile rest, game;
         private NumericUpDown minutes;
         private Button focusButton;
@@ -51,7 +55,7 @@ namespace DeskPet
             AutoScaleDimensions = new SizeF(96, 96);
             AutoScaleMode = AutoScaleMode.Dpi;
             StartPosition = FormStartPosition.CenterScreen;
-            ClientSize = new Size(736, 458);
+            ClientSize = new Size(756, 482);
             MinimumSize = new Size(615, 425);
             BackColor = Paper;
             ForeColor = Ink;
@@ -60,8 +64,6 @@ namespace DeskPet
             nameFont = MakeFont("Segoe UI", 9.3f, FontStyle.Bold);
             KeyPreview = true;
             ShowInTaskbar = true;
-            try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); }
-            catch (ArgumentException) { }
 
             var book = Grid(2, 1);
             book.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 31));
@@ -69,7 +71,22 @@ namespace DeskPet
             book.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             Controls.Add(book);
             portrait = new Portrait(this) { Dock = DockStyle.Fill, Margin = Padding.Empty };
-            book.Controls.Add(portrait, 0, 0);
+            var residents = Grid(1, 2);
+            residents.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            residents.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
+            residents.Controls.Add(portrait, 0, 0);
+            var chooser = Grid(2, 1);
+            chooser.BackColor = Green;
+            chooser.Padding = new Padding(3, 0, 3, 5);
+            chooser.AccessibleName = "Visiting pet";
+            chooser.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+            chooser.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+            foxButton = ButtonFor("Yuzu · Fox", delegate { model.SwitchPet("fox"); });
+            hareButton = ButtonFor("Pip · Hare", delegate { model.SwitchPet("hare"); });
+            chooser.Controls.Add(foxButton, 0, 0);
+            chooser.Controls.Add(hareButton, 1, 0);
+            residents.Controls.Add(chooser, 0, 1);
+            book.Controls.Add(residents, 0, 0);
 
             var right = Grid(1, 3);
             right.Padding = new Padding(18, 12, 18, 12);
@@ -77,7 +94,8 @@ namespace DeskPet
             right.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
             right.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             book.Controls.Add(right, 1, 0);
-            right.Controls.Add(LabelFor(Text, MakeFont("Georgia", 21f, FontStyle.Regular), Ink), 0, 0);
+            heading = LabelFor(Text, MakeFont("Georgia", 21f, FontStyle.Regular), Ink);
+            right.Controls.Add(heading, 0, 0);
 
             var nav = Grid(3, 1);
             for (int i = 0; i < tabs.Length; i++)
@@ -172,16 +190,19 @@ namespace DeskPet
             rest = AddTile(care, 0, 2, "Take a nap", "moon", delegate { model.Act(model.Sleeping ? "wake" : "nap"); });
             game = AddTile(care, 1, 2, "Play Starcatch", "star", launchGame);
 
-            var atlas = AddTile(care, 0, 3, "Open star atlas", "atlas", delegate
+            AddTile(care, 0, 3, "Open star atlas", "atlas", delegate
             {
-                using (var chart = new AtlasForm(model)) chart.ShowDialog(this);
+                using (var chart = new AtlasForm(model) { Icon = Icon }) chart.ShowDialog(this);
             });
-            care.SetColumnSpan(atlas, 2);
+            AddTile(care, 1, 3, "Night rounds", "lantern", delegate
+            {
+                using (var outing = new NightRoundsForm(model, art) { Icon = Icon }) outing.ShowDialog(this);
+            });
             reply = LabelFor("", MakeFont("Georgia", 10.3f, FontStyle.Italic), Ink);
             reply.Margin = new Padding(3, 6, 3, 2);
             reply.Padding = new Padding(11, 3, 8, 3);
             reply.BackColor = Contrast ? Card : Color.FromArgb(242, 235, 215);
-            reply.AccessibleName = "Yuzu’s latest note";
+            reply.AccessibleName = "Latest note";
             care.Controls.Add(reply, 0, 4);
             care.SetColumnSpan(reply, 2);
             SetNote(model.MemoryPage);
@@ -215,7 +236,6 @@ namespace DeskPet
                 HideSelection = true, ScrollBars = RichTextBoxScrollBars.Vertical, WordWrap = true, TabStop = true };
             inset.Controls.Add(transcript);
             talk.Controls.Add(inset, 0, 0);
-            AppendChat(model.Name, "Pull up a chair! You can ask me for a story, or say “remember …” to leave me a little note.", false);
 
             var topics = Grid(3, 1);
             for (int i = 0; i < 3; i++) topics.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / 3));
@@ -228,7 +248,7 @@ namespace DeskPet
             entry.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             entry.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 75));
             message = new TextBox { Anchor = AnchorStyles.Left | AnchorStyles.Right, BorderStyle = BorderStyle.FixedSingle,
-                Margin = new Padding(2, 0, 6, 0), Font = chatFont, MaxLength = 300, AccessibleName = "Message to Yuzu",
+                Margin = new Padding(2, 0, 6, 0), Font = chatFont, MaxLength = 300, AccessibleName = "Message",
                 ForeColor = Ink, BackColor = Card };
             var send = ButtonFor("Send", delegate { SendTyped(); });
             StyleButton(send, true);
@@ -325,9 +345,10 @@ namespace DeskPet
         private void SyncModel()
         {
             if (IsDisposed || rest == null || focusButton == null) return;
-            string restLabel = model.Sleeping ? "Wake Yuzu" : "Take a nap";
+            if (currentResident != model.PetId) SyncResident();
+            string restLabel = model.Sleeping ? "Wake up" : "Take a nap";
             if (rest.Text != restLabel) rest.Text = restLabel;
-            string gameHint = model.GamesPlayed == 0 ? "Catch stars with Yuzu" : "Personal best: " + model.BestScore;
+            string gameHint = model.GamesPlayed == 0 ? "Catch stars with " + model.Name : "Personal best: " + model.BestScore;
             if (tips.GetToolTip(game) != gameHint) tips.SetToolTip(game, gameHint);
             string record = string.Format("{0} {1} completed  ·  {2} min together", model.FocusSessions,
                 model.FocusSessions == 1 ? "session" : "sessions", model.FocusMinutes);
@@ -336,6 +357,40 @@ namespace DeskPet
             if (focusButton.Text != action) focusButton.Text = action;
             durationControls.Enabled = !model.FocusActive;
             SyncClockAndArt();
+        }
+
+        private void SyncResident()
+        {
+            if (currentResident != null)
+            {
+                conversations[currentResident] = transcript.Rtf;
+                drafts[currentResident] = message.Text;
+            }
+            currentResident = model.PetId;
+            Text = model.Name + "’s journal";
+            AccessibleName = heading.Text = Text;
+            reply.AccessibleName = model.Name + "’s latest note";
+            message.AccessibleName = "Message to " + model.Name;
+            StyleButton(foxButton, currentResident == "fox");
+            StyleButton(hareButton, currentResident == "hare");
+            foxButton.AccessibleDescription = currentResident == "fox" ? "Current resident" : "Invite Yuzu to your desktop";
+            hareButton.AccessibleDescription = currentResident == "hare" ? "Current resident" : "Invite Pip to your desktop";
+            showPoseUntil = DateTime.MinValue;
+            reactionPose = null;
+            SetNote(model.MemoryPage);
+            string history;
+            if (conversations.TryGetValue(currentResident, out history)) transcript.Rtf = history;
+            else
+            {
+                transcript.Clear();
+                AppendChat(model.Name, currentResident == "hare"
+                    ? "The moths have gone quiet. A perfect time for a story. Did you bring one, or shall I start?"
+                    : "Mind my tail! There's room on the windowsill. Want a story, or should I get the kettle?", false);
+            }
+            string draft;
+            message.Text = drafts.TryGetValue(currentResident, out draft) ? draft : "";
+            transcript.SelectionStart = transcript.TextLength;
+            transcript.ScrollToCaret();
         }
 
         private void SyncClockAndArt()
@@ -436,7 +491,7 @@ namespace DeskPet
                 float scale = g.DpiX / 96f;
                 int margin = Math.Max(10, (int)(15 * scale));
                 int textH = TextRenderer.MeasureText("Hg", detailType).Height;
-                int nameH = TextRenderer.MeasureText("Yuzu", nameType).Height;
+                int nameH = TextRenderer.MeasureText("Hg", nameType).Height;
                 int footerH = 3 * textH + 3 * margin + (int)(3 * scale);
                 int foot = Math.Max(nameH + textH + margin, Height - footerH);
                 int artTop = margin;
@@ -638,6 +693,13 @@ namespace DeskPet
                         case "moon":
                             g.DrawBezier(pen,15,3,4,1,1,16,10,20); g.DrawBezier(pen,10,20,14,22,19,19,21,16);
                             g.DrawBezier(pen,21,16,12,18,8,8,15,3);
+                            break;
+                        case "lantern":
+                            g.DrawArc(pen,8,2,8,8,180,180);
+                            g.DrawLines(pen, new[] { new Point(5,9), new Point(8,6), new Point(16,6), new Point(19,9), new Point(5,9) });
+                            g.DrawLines(pen, new[] { new Point(6,10), new Point(7,20), new Point(17,20), new Point(18,10) });
+                            g.DrawLine(pen,5,21,19,21);
+                            g.DrawEllipse(pen,10,12,4,6);
                             break;
                         case "atlas":
                             var stars = new[] {new Point(3,15),new Point(8,6),new Point(15,9),new Point(19,5)};

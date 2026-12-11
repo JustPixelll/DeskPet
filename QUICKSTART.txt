@@ -1,19 +1,30 @@
-YUZU  /  DESKPET
+DESKPET  /  THE NIGHT OBSERVATORY
 
-Extract the ZIP and open Yuzu.exe. Yuzu appears near the bottom-right of
-your screen on the first launch. Her portrait icon in the Windows
-notification area gives you another way to reach her.
+Extract the ZIP and open Yuzu.exe. Yuzu the fox greets you on your first
+visit. Double-click the animal to open the journal, where you can choose
+Yuzu or Pip the moon hare. Your choice is remembered the next time you
+open DeskPet.
 
-Click Yuzu to pet her or stroke the top of her head with your cursor.
-Drag her to a comfortable spot on your desktop.
-Double-click her to open her journal. Right-click for desktop controls
-including size, roaming, cursor following, sleep and quit.
+CLICK to give your companion a pat. Brush the cursor back and forth over
+their head, or drag them to a comfortable spot. Right-click for roaming,
+following the cursor, size and sleep. Double-click the notification-area
+icon to recall your companion to the current monitor. Right-click the
+icon to hide the companion or quit.
 
-In her journal, share a snack, pour some tea or read together. Try a
-conversation, start a focus session, catch falling stars in Starcatch, or
-learn constellations in the atlas. Starcatch supports a mouse or keyboard.
-Your bond, focus sessions and scores are saved on this computer under
-%LOCALAPPDATA%\DeskPet.
+For a desktop game, right-click and choose Play firefly tag. Lead the
+little light with your pointer, then let it settle so your animal can
+catch it. Move to a fresh spot for the next catch.
+
+Choose Night rounds in the journal to visit the lantern, post window and
+reed pond with each animal. Yuzu follows scents. Pip listens for sounds.
+Someone has left a postcard addressed to the moon on the windowsill.
+Their discoveries are kept in Field notes. After both animals help send
+the postcard, choose Save moon postcard to keep a printable picture.
+
+The journal also has tea and snacks, stories and conversation, a focus
+timer, the Starcatch arcade game, and six constellations to trace. Your
+journal stays on this computer in %LOCALAPPDATA%\DeskPet. Existing fox
+friendship, focus and game progress carry forward from earlier versions.
 
 Windows 10 or 11 with .NET Framework 4.8.
 Source and build instructions: https://github.com/JustPixelll/DeskPet

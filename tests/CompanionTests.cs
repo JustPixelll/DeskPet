@@ -13,6 +13,88 @@ namespace DeskPet.Tests
                 throw new InvalidOperationException(message + " (expected " + expected + ", got " + actual + ")");
         }
 
+        private static void AnimalsAndFinds(string directory)
+        {
+            string file = Path.Combine(directory, "pre-animal.dat");
+            // Captured v1-shaped save: the compatibility check never calls the new serializer to set it up.
+            const string legacy = "DeskPet Journal 1\n"
+                + "best=NzM=\n"
+                + "bond=MTg=\n"
+                + "note=c2t5IHRlYQ==\n"
+                + "player=TmlraQ==\n"
+                + "roam=MA==\n"
+                + "sleep=MQ==\n"
+                + "story=MQ==\n"
+                + "sha256=3FmoyUZ99kZLcDsOC/u8GC1wSPIB5cS5LDwCYTm06I0=\n";
+            File.WriteAllText(file, legacy);
+            var utc = new DateTime(2026, 12, 9, 20, 0, 0, DateTimeKind.Utc);
+            Func<DateTime> clock = delegate { return utc; };
+            var p = new Companion(file, clock);
+            Equal(p.PetId, "fox", "legacy resident");
+            Equal(p.Name, "Yuzu", "legacy name");
+            Equal(p.Bond, 18, "legacy friendship");
+            Equal(p.Sleeping && !p.Roaming, true, "legacy sleep and roaming");
+            Equal(p.PlayerName, "Niki", "legacy shared player name");
+            Equal(p.LastMemory, "sky tea", "legacy shared note");
+            Equal(p.BestScore, 73, "legacy shared score");
+            string sequence = "", pose = "";
+            p.Changed += delegate { sequence += "C"; };
+            p.React += delegate(string a, string b) { pose = a; sequence += "R"; };
+            p.SwitchPet("any-debris");
+            p.SwitchPet("fox");
+            Equal(sequence, "", "invalid selection and reselect are quiet");
+            p.SwitchPet("hare");
+            Equal(sequence, "CR", "new sprite is selected before its greeting");
+            Equal(pose, "idle", "awake hare entrance");
+            Equal(p.Name, "Pip", "hare identity");
+            Equal(p.Bond, 0, "new pet has a new friendship");
+            Equal(p.Mood, "Listening", "new hare mood");
+            Equal(p.Sleeping, false, "fox nap independent");
+            Equal(p.LastMemory, "sky tea", "desk note shared");
+            Equal(p.Talk("Tell me a story").Contains("floorboards"), true, "hare owns a distinct first story page");
+            Equal(p.Talk("Who are you?").Contains("Pip"), true, "active animal gives its own name");
+            p.Act("tea");
+            Equal(p.Mood, "Cozy", "hare's own recent mood");
+            int hareBefore = p.Bond;
+            p.SwitchPet("fox");
+            Equal(p.Sleeping, true, "return to resting animal preserves its sleep");
+            Equal(pose, "sleep", "sleeping entrance stays quiet");
+            Equal(p.Bond, 18, "changing to hare preserves fox friendship");
+            Equal(p.Talk("go on").Contains("luggage tag"), true, "old fox story resumes on its own page");
+            p.Act("tea");
+            Equal(p.Bond, 20, "care cooldowns independent for both animals");
+            p.StartFocus(5);
+            p.SwitchPet("hare");
+            Equal(p.FocusActive, true, "shared timer follows the desk");
+            Equal(pose, "read", "focus switch greets quietly");
+            Equal(p.Talk("go on").Contains("moth"), true, "hare resumes own story");
+            utc = utc.AddMinutes(6);
+            p.Tick();
+            Equal(p.FocusSessions, 1, "shared timer counted once");
+            Equal(p.Bond, hareBefore, "switching late cannot duplicate timer credit");
+            Equal(p.RecordFind(-1, 0) || p.RecordFind(1, 5), false, "invalid field find ignored");
+            Equal(p.FindMask(5), 0, "invalid pet index is harmless");
+            Equal(p.PostcardChoice(1), -1, "unopened postcard");
+            Equal(p.RecordFind(1, 1, 7), false, "invalid postcard answer rejected");
+            Equal(p.RecordFind(1, 1, 0), true, "new moon postcard stamped");
+            Equal(p.RecordFind(1, 1, 1), false, "repeat cannot overwrite first delivery choice");
+            Equal(p.RecordFind(1, 2), true, "second hare find");
+            Equal(p.FindMask(1), 6, "hare field notes");
+            Equal(p.FindMask(0), 0, "separate notebooks");
+            Equal(p.Bond, hareBefore + 4, "only new discoveries earn bond");
+            p = new Companion(file, clock);
+            Equal(p.PetId, "hare", "active resident persisted");
+            Equal(p.PostcardChoice(1), 0, "first postcard choice survived restart");
+            Equal(p.FindMask(1), 6, "finds survived restart");
+            p.RecordFind(0, 1, 1);
+            p.SwitchPet("fox");
+            Equal(p.Bond, 25, "focus belongs to starter and finding belongs to finder");
+            Equal(p.PostcardChoice(0), 1, "animals can send their postcard differently");
+            Equal(p.FindMask(0), 2, "fox has its own moon postcard");
+            string mail = p.Talk("Tell me about the moon postcard.");
+            Equal(mail.Contains("old oak") && mail.Contains("bell note"), true, "mail conversation remembers both choices");
+        }
+
         public static int Main()
         {
             string dir = Path.Combine(Path.GetTempPath(), "deskpet-test-" + Guid.NewGuid().ToString("N"));
@@ -133,6 +215,7 @@ namespace DeskPet.Tests
                 offline.Act("pet");
                 Equal(offline.SaveAvailable, false, "write failure reported");
                 Equal(offline.Bond, 1, "companion still usable in memory");
+                AnimalsAndFinds(dir);
                 Console.WriteLine("Passed " + checks + " companion model checks.");
                 return 0;
             } catch (Exception ex) {

@@ -19,6 +19,7 @@ namespace DeskPet.Tests
         [DllImport("user32.dll")] private static extern bool EnumChildWindows(IntPtr parent, WindowVisitor visitor, IntPtr context);
         [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr handle, out uint pid);
         [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr handle);
+        [DllImport("user32.dll")] private static extern bool IsWindowEnabled(IntPtr handle);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr handle, StringBuilder text, int limit);
         [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] private static extern int GetWindowLong(IntPtr handle, int index);
         [DllImport("user32.dll", SetLastError = true)] private static extern bool PostMessage(IntPtr handle, uint message, IntPtr wParam, IntPtr lParam);
@@ -40,16 +41,45 @@ namespace DeskPet.Tests
             if (args.Length != 2) return 2;
             try
             {
-                var start = new ProcessStartInfo(Path.GetFullPath(args[0])) { UseShellExecute = false };
-                start.EnvironmentVariables["DESKPET_DATA_DIR"] = Path.GetFullPath(args[1]);
-                app = Process.Start(start);
-                if (app == null) throw new Exception("Could not launch the application.");
-                string journalFile = Path.Combine(args[1], "journal.dat");
+                string profile = Path.GetFullPath(args[1]);
+                string journalFile = Path.Combine(profile, "journal.dat");
+                StartApp(args[0], profile);
                 WaitUntil("first-run setup", delegate { return File.Exists(journalFile); });
-                ExerciseWindows();
-                if (!File.Exists(journalFile))
-                    throw new Exception("The test journal was not saved in its isolated directory.");
-                Console.WriteLine("Passed on Windows: overlay, journal, rest and wake, conversation, focus, Starcatch, shutdown and local save.");
+                var pet = FindPet();
+                var journal = OpenJournal(pet, "Yuzu");
+                ExerciseJournal(journal);
+
+                Invoke(journal, "Pip · Hare");
+                WaitJournal("Pip");
+                ExercisePostcard(journal);
+                Quit(journal, pet);
+
+                StartApp(args[0], profile);
+                pet = FindPet();
+                journal = OpenJournal(pet, "Pip");
+                var rounds = OpenNightRounds(journal, "Pip");
+                // Revisit the window. A saved find opens the entry directly and
+                // preselects that entry when the field notebook is opened.
+                Key(rounds, 0x32);
+                VisibleText(rounds, "Moonrise signal");
+                Invoke(rounds, "Field notes");
+                VisibleText(rounds, "Moonrise signal");
+                CloseWindow(rounds, "field notes");
+                Invoke(journal, "Yuzu · Fox");
+                WaitJournal("Yuzu");
+                rounds = OpenNightRounds(journal, "Yuzu");
+                Key(rounds, 0x32);
+                Invoke(rounds, "Follow the wax");
+                Invoke(rounds, "The old oak");
+                VisibleText(rounds, "Return address stamp");
+                VisibleText(rounds, "a clear bell note");
+                VisibleText(rounds, "A reply is due at the old oak");
+                if (!IsWindowEnabled(Button(rounds, "Save moon postcard…")))
+                    throw new Exception("Sending the postcard did not unlock the printable keepsake.");
+                CloseWindow(rounds, "the dispatched postcard");
+                PlayStarcatch(journal);
+                Quit(journal, pet);
+                Console.WriteLine("Passed on Windows: overlay, journal, animal switching, naps, conversation, focus, postcard discovery, field notes after restart, Starcatch and shutdown.");
                 return 0;
             }
             catch (Exception ex)
@@ -69,9 +99,18 @@ namespace DeskPet.Tests
             }
         }
 
-        private static void ExerciseWindows()
+        private static void StartApp(string executable, string profile)
         {
-            IntPtr pet = WaitHandle("the transparent desktop pet", delegate
+            if (app != null) { app.Dispose(); app = null; }
+            var start = new ProcessStartInfo(Path.GetFullPath(executable)) { UseShellExecute = false };
+            start.EnvironmentVariables["DESKPET_DATA_DIR"] = profile;
+            app = Process.Start(start);
+            if (app == null) throw new Exception("Could not launch the application.");
+        }
+
+        private static IntPtr FindPet()
+        {
+            return WaitHandle("the transparent desktop pet", delegate
             {
                 return FindTop(delegate(string title, IntPtr h) {
                     const int layered = 0x80000, noActivate = 0x08000000, topmost = 8;
@@ -79,14 +118,30 @@ namespace DeskPet.Tests
                     return title == "DeskPet" && (flags & (layered | noActivate | topmost)) == (layered | noActivate | topmost);
                 });
             });
+        }
+
+        private static IntPtr OpenJournal(IntPtr pet, string resident)
+        {
             // The sequence emitted by Windows for a recognized double click.
             Post(pet, 0x0201, 1); Post(pet, 0x0202, 0);
             Post(pet, 0x0203, 1); Post(pet, 0x0202, 0);
-            IntPtr journal = WaitHandle("Yuzu's journal", delegate {
-                return FindTop(delegate(string title, IntPtr unused) { return title.EndsWith("journal", StringComparison.OrdinalIgnoreCase); });
+            return WaitJournal(resident);
+        }
+
+        private static IntPtr WaitJournal(string resident)
+        {
+            return WaitHandle(resident + "'s journal", delegate {
+                return FindTop(delegate(string title, IntPtr unused) {
+                    return title.StartsWith(resident, StringComparison.Ordinal) &&
+                        title.EndsWith("journal", StringComparison.OrdinalIgnoreCase);
+                });
             });
+        }
+
+        private static void ExerciseJournal(IntPtr journal)
+        {
             Invoke(journal, "Take a nap");
-            Invoke(journal, "Wake Yuzu");
+            Invoke(journal, "Wake up");
             Button(journal, "Take a nap");
 
             Invoke(journal, "Talk");
@@ -110,6 +165,39 @@ namespace DeskPet.Tests
             Button(journal, "Start focus session");
 
             Invoke(journal, "Together");
+        }
+
+        private static IntPtr OpenNightRounds(IntPtr journal, string resident)
+        {
+            // Opening the modal field guide from another process must not block
+            // this test's input thread while its owner is disabled.
+            Post(Button(journal, "Night rounds"), 0x00F5, 0); // BM_CLICK
+            return WaitHandle(resident + " on night rounds", delegate {
+                return FindTop(delegate(string title, IntPtr unused) {
+                    return title.StartsWith("Night rounds", StringComparison.OrdinalIgnoreCase) && title.Contains(resident);
+                });
+            });
+        }
+
+        private static void ExercisePostcard(IntPtr journal)
+        {
+            IntPtr rounds = OpenNightRounds(journal, "Pip");
+            Invoke(rounds, "2  Post window");
+            Invoke(rounds, "Listen between ticks");
+            Invoke(rounds, "Ring the bell");
+            VisibleText(rounds, "Moonrise signal");
+            CloseWindow(rounds, "night rounds");
+        }
+
+        private static void VisibleText(IntPtr parent, string text)
+        {
+            Child(parent, text, delegate(IntPtr h) {
+                return ReadText(h, 4096).IndexOf(text, StringComparison.OrdinalIgnoreCase) >= 0;
+            });
+        }
+
+        private static void PlayStarcatch(IntPtr journal)
+        {
             Invoke(journal, "Play Starcatch");
             IntPtr game = WaitHandle("Starcatch", delegate {
                 return FindTop(delegate(string title, IntPtr unused) { return title.StartsWith("Starcatch", StringComparison.Ordinal); });
@@ -125,8 +213,17 @@ namespace DeskPet.Tests
             WaitTitle(game, "Paused");
             Key(game, 0x1b);
             WaitUntil("Starcatch to close", delegate { return !IsWindowVisible(game); });
-            Post(journal, 0x0010, 0);
-            WaitUntil("journal to close", delegate { return !IsWindowVisible(journal); });
+        }
+
+        private static void CloseWindow(IntPtr window, string name)
+        {
+            Post(window, 0x0010, 0);
+            WaitUntil(name + " to close", delegate { return !IsWindowVisible(window); });
+        }
+
+        private static void Quit(IntPtr journal, IntPtr pet)
+        {
+            CloseWindow(journal, "journal");
             Post(pet, 0x0010, 0);
             if (!app.WaitForExit(10000) || app.ExitCode != 0)
                 throw new Exception("DeskPet did not shut down cleanly.");
